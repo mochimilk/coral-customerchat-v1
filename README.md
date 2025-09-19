@@ -1,0 +1,240 @@
+# Coral UI Components
+
+A modern web application with a frontend React UI and Python API backend deployed to Azure.
+
+## Deployment Options
+
+This project can be deployed to Azure using one of two methods:
+
+### Option 1: Deploy using Azure Developer CLI (azd) with fixes
+
+This option uses the `azd` tool to deploy the infrastructure and application, then applies fixes to ensure container deployments work correctly.
+
+```powershell
+# Deploy with azd and automatic fixes
+./deploy-all.ps1 -useAzd
+```
+
+This approach:
+1. Runs `azd up` to deploy all infrastructure and application resources
+2. Applies necessary fixes to the container configuration (if needed)
+3. Ensures your application is properly running
+
+### Option 2: Deploy using direct Bicep deployment
+
+This option skips `azd` and directly deploys using Bicep templates and Azure CLI commands.
+
+```powershell
+# Deploy with direct Bicep approach
+./deploy-all.ps1
+```
+
+This approach:
+1. Presents a menu to select/create a resource group
+2. Deploys the main.bicep template with all required parameters
+3. Builds and pushes Docker images to Azure Container Registry
+4. Configures web apps/container apps to use the images
+5. Updates necessary application settings
+
+## Interactive Deployment Experience
+
+The script now provides an interactive experience to customize your deployment:
+
+### Azure Location Selection
+
+When running the script, you'll be prompted to select an Azure region:
+
+```
+Available Azure locations:
+  eastus (East US)
+  eastus2 (East US 2)
+  westus (West US)
+  ...
+Default: eastus (East US)
+Enter Azure region for deployment or press Enter for default [eastus]:
+```
+
+You can either:
+- Press Enter to use the default (eastus)
+- Type a different region name like "westus" or "northeurope"
+
+### Embedding Model Capacity Warning
+
+The script checks for potential quota issues with the embedding model capacity:
+
+```
+Warning: The requested embedding deployment capacity (80) may exceed your quota.
+The recommended maximum is 70. Would you like to reduce it?
+Reduce capacity to 70? (y/n) [y]
+```
+
+This helps avoid deployment failures due to quota limitations.
+
+## Script Parameters
+
+The `deploy-all.ps1` script accepts several parameters:
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `-environmentName` | Name of the environment | `coral-dev` |
+| `-location` | Azure region for deployment | `eastus` |
+| `-contentUnderstandingLocation` | Location for Content Understanding service | `swedencentral` |
+| `-secondaryLocation` | Secondary location for databases | `eastus2` |
+| `-deploymentType` | GPT model deployment type | `GlobalStandard` |
+| `-gptModelName` | Name of the GPT model to deploy | `gpt-4o-mini` |
+| `-gptDeploymentCapacity` | Capacity of the GPT deployment | `30` |
+| `-embeddingModel` | Name of the Text Embedding model | `text-embedding-ada-002` |
+| `-embeddingDeploymentCapacity` | Capacity of the Embedding Model | `70` |
+| `-imageTag` | Tag for Docker images | `latest` |
+| `-resourceSuffix` | Optional suffix for resource naming | `""` |
+| `-useExistingResourceGroup` | Use an existing resource group | `false` |
+| `-useAzd` | Use Azure Developer CLI for deployment | `false` |
+| `-forcePurgeKeyVault` | Automatically purge soft-deleted Key Vault | `false` |
+
+Example with parameters:
+```powershell
+./deploy-all.ps1 -environmentName "coral-prod" -gptModelName "gpt-4o" -gptDeploymentCapacity 40 -embeddingDeploymentCapacity 60 -useExistingResourceGroup
+```
+
+## Handling Resource Name Conflicts
+
+Azure resources like Key Vault and Container Registry have globally unique names across all of Azure. The script now includes automatic detection and handling of name conflicts for both resources:
+
+### Automatic Name Validation
+
+The script will:
+1. Check if the proposed Key Vault and Container Registry names are available
+2. Try up to 5 different random name combinations if conflicts are found
+3. Report the final validated names before deployment
+
+### Key Vault Soft-Deletion Handling
+
+When a Key Vault is deleted, it remains in a "soft-deleted" state for 90 days. The script can:
+- Detect soft-deleted Key Vaults with the same name
+- Offer to purge them (with prompt or automatically with `-forcePurgeKeyVault`)
+- Generate an entirely new name if purging is not an option
+
+### Container Registry Name Handling
+
+Container Registry names must also be globally unique. The script will check for conflicts and generate alternative names as needed.
+
+### Resolving Resource Name Conflicts
+
+If deployment fails with name conflicts, try these approaches:
+
+```powershell
+# Option 1: Force-purge any soft-deleted Key Vault with the same name
+./deploy-all.ps1 -forcePurgeKeyVault
+
+# Option 2: Use a custom resource suffix to generate a different name
+./deploy-all.ps1 -resourceSuffix "custom123"
+
+# Option 3: Use a completely random suffix (generated by the script)
+./deploy-all.ps1 -resourceSuffix ""
+```
+
+## Dealing with Quota Limitations
+
+If you encounter quota limitations during deployment, particularly with the embedding model, try these solutions:
+
+```powershell
+# Reduce the embedding model capacity
+./deploy-all.ps1 -embeddingDeploymentCapacity 60
+
+# Reduce both GPT and embedding capacities
+./deploy-all.ps1 -gptDeploymentCapacity 20 -embeddingDeploymentCapacity 50
+```
+
+You can also request quota increases through the Azure Portal if needed for production deployments.
+
+## Interactive Resource Group Selection
+
+When running the script with `-useExistingResourceGroup`, you'll be presented with an interactive menu to select a resource group:
+
+```
+Available resource groups:
+[0] rg-coral-dev-123abc (Location: eastus)
+[1] rg-other-project (Location: westus2)
+Enter the number of the resource group to use: 
+```
+
+Simply enter the number corresponding to your resource group choice.
+
+## Troubleshooting
+
+If you encounter deployment issues:
+
+1. Check Azure Portal for error messages in the Activity Log
+2. Review the terminal output for error messages
+3. Ensure Docker is running properly if you're experiencing container deployment issues
+4. Verify your Azure permissions (you need Contributor role)
+5. Check that the parameters match what your template requires
+6. For resource name conflicts, try one of the resolution approaches mentioned above
+7. For quota errors, reduce the capacity parameters as suggested
+
+## Application URLs
+
+After successful deployment, the script will display URLs for:
+- Frontend application
+- Backend API endpoint
+
+## Cleaning Up
+
+To delete all resources when no longer needed:
+
+```powershell
+az group delete --name your-resource-group-name --yes
+``` 
+## App.tsx Overview
+
+This file defines the root layout and interactive shell of the Coral system. It serves as the entry point for the app's frame and UI regions, connecting reusable components, panels, and feature modules.
+
+---
+
+
+### 🧩 Component Prop Notes
+
+#### `Header`
+- `title`: App/system title
+- `subtitle`: Optional supporting label
+- `logo`: Optional branding/logo slot
+
+#### `PanelRightToggles`
+Each `ToggleButton` maps to a corresponding right-side panel. Visibility is typically controlled by local state within the header toggles component (not shown here).
+
+#### `PanelLeft`
+- `panelWidth`: Numeric width (px) for sidebar
+- `panelResize`: Enables user resizing of left panel
+
+#### `PanelLeftToolbar`
+- `panelTitle`: Title displayed in top of left panel
+- `panelIcon`: Optional icon for panel header
+
+#### `ContentToolbar`
+- `panelTitle`: Primary section title
+- `panelIcon`: Optional Fluent icon to display beside title
+- `children`: Slot for contextual tools (e.g. search, overflow menu)
+
+#### `Chat`
+This is a frontend-rendered LLM chat shell.
+- `apiUrl`: Backend endpoint to POST input and chat history
+- `apiKey`: Optional API key passed to backend (if required)
+- `isAzureFoundry`: Boolean toggle for Azure-specific request formatting
+- `userId`: Required for identity persistence + chat history isolation
+
+#### `CoralShellColumn`
+- Internal layout wrapper for full-height column layout
+- Typically wraps header and horizontal shell
+
+#### `CoralShellRow`
+- Internal layout wrapper for full-width row layout
+- Wraps all major page zones (left, center, right)
+
+---
+
+### 📦 Notes for Extension
+- Right panel components (`PanelRightFirst`, etc.) can be swapped or extended freely.
+- Chat props can be overridden to support any LLM backend with the same input/history shape.
+- Wrapper layout components (`CoralShell*`) are intended for system-wide reuse.
+
+For structural consistency and DX clarity, all shared components are located in `coral.config/components/` and all pre-wired modules are in `coral.config/modules/`.

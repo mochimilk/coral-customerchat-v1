@@ -1,0 +1,125 @@
+import json
+import time
+import uuid
+import logging
+import openai
+from common.config.config import Config
+
+# Configure logger
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+
+
+def process_rag_response(rag_response, query):
+    """
+    Parses the RAG response dynamically to extract chart data for Chart.js.
+    """
+    try:
+        config = Config()
+        client = openai.AzureOpenAI(
+            azure_endpoint=config.azure_openai_endpoint,
+            api_key=config.azure_openai_api_key,
+            api_version=config.azure_openai_api_version,
+        )
+        system_prompt = """You are an assistant that helps generate valid chart data to be shown using chart.js with version 4.4.4 compatible.
+        Include chart type and chart options.
+        Pick the best chart type for given data.
+        Do not generate a chart unless the input contains some numbers. Otherwise return a message that Chart cannot be generated.
+        Only return a valid JSON output and nothing else.
+        Verify that the generated JSON can be parsed using json.loads.
+        Do not include tooltip callbacks in JSON.
+        Always make sure that the generated json can be rendered in chart.js.
+        Always remove any extra trailing commas.
+        Verify and refine that JSON should not have any syntax errors like extra closing brackets.
+        Ensure Y-axis labels are fully visible by increasing **ticks.padding**, **ticks.maxWidth**, or enabling word wrapping where necessary.
+        Ensure bars and data points are evenly spaced and not squished or cropped at **100%** resolution by maintaining appropriate **barPercentage** and **categoryPercentage** values."""
+        user_prompt = f"""Generate chart data for -
+        {query}
+        {rag_response}
+        """
+        logger.info(f">>> Processing chart data for response: {rag_response}")
+        completion = client.chat.completions.create(
+            model=config.azure_openai_deployment_model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0,
+        )
+        chart_data = completion.choices[0].message.content.strip().replace("```json", "").replace("```", "")
+        logger.info(f">>> Generated chart data: {chart_data}")
+        return json.loads(chart_data)
+    except Exception as e:
+        logger.error(f"Error processing RAG response: {e}")
+        return {"error": "Chart could not be generated from this data. Please ask a different question."}
+
+
+async def complete_chat_request(request_body):
+    """
+    Completes a chat request by processing the last message and generating a response.
+    The request_body should contain 'messages' and optionally 'history_metadata'.
+    """
+    try:
+        messages = request_body.get("messages", [])
+        if not messages:
+            return {"error": "No messages provided in the request."}
+        
+        # Get the last user message
+        user_message = next((msg for msg in reversed(messages) if msg["role"] == "user"), None)
+        if not user_message:
+            return {"error": "No user message found in the request."}
+        
+        query = user_message["content"]
+        
+        config = Config()
+        azureModel = config.azure_openai_deployment_model
+        
+        # Log configuration details for debugging
+        logger.info(f"[DEBUG] Azure OpenAI Config - Endpoint: {config.azure_openai_endpoint}")
+        logger.info(f"[DEBUG] Azure OpenAI Config - Model: {azureModel}")
+        logger.info(f"[DEBUG] Azure OpenAI Config - API Version: {config.azure_openai_api_version}")
+        logger.info(f"[DEBUG] Azure OpenAI Config - API Key Present: {bool(config.azure_openai_api_key)}")
+        
+        # Use the endpoint from config
+        client = openai.AzureOpenAI(
+            azure_endpoint=config.azure_openai_endpoint,
+            api_key=config.azure_openai_api_key,
+            api_version=config.azure_openai_api_version,
+        )
+        
+        # Format previous messages for context (omitting the most recent one which we'll use as the query)
+        previous_messages = [
+            {"role": msg["role"], "content": msg["content"]}
+            for msg in messages[:-1]  # All messages except the last one
+        ]
+        
+        # Add system message if none exists
+        if not any(msg["role"] == "system" for msg in previous_messages):
+            previous_messages.insert(0, {
+                "role": "system", 
+                "content": "You are a helpful assistant. Provide concise, accurate information."
+            })
+        
+        # Add the user's query
+        previous_messages.append({"role": "user", "content": query})
+        
+        # Get a response from the model
+        completion = client.chat.completions.create(
+            model=config.azure_openai_deployment_model,
+            messages=previous_messages,
+            temperature=0.7,
+        )
+        
+        assistant_response = completion.choices[0].message.content
+        
+        # Return the formatted response
+        return {
+            "id": str(uuid.uuid4()),
+            "model": "azure-openai",
+            "created": int(time.time()),
+            "answer": assistant_response,
+            "history_metadata": request_body.get("history_metadata", {})
+        }
+    except Exception as e:
+        logger.error(f"Error in complete_chat_request: {e}")
+        return {"error": f"Failed to complete chat request: {str(e)}"}

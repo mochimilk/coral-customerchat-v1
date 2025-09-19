@@ -1,0 +1,35 @@
+name: chat-app
+services:
+  frontend:
+    project: ./src/frontend
+    language: ts
+    host: appservice
+    docker:
+      path: ./src/frontend/Dockerfile
+      context: ./src/frontend
+      args:
+        - NODE_ENV=production
+      build_timeout: 600
+  api:
+    project: ./src/api
+    language: python
+    host: appservice
+    docker:
+      path: ./src/api/ApiApp.Dockerfile
+      context: ./src/api
+      build_timeout: 600
+
+infra:
+  provider: bicep
+  path: ./infra
+  module: main
+
+# Container registry settings
+container_registry:
+  name: ${AZURE_CONTAINER_REGISTRY_NAME}
+  admin_enabled: true
+  sku: Premium
+  public_network_access: Enabled
+
+pipeline:
+  provider: github 

@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+name: coral-uicomponents
+metadata:
+    template: azd-init@1.14.0
+infra:
+    path: infra/main.bicep
+    parameters:
+        environmentName: ${AZURE_ENV_NAME}
+        contentUnderstandingLocation: "swedencentral"
+        secondaryLocation: "eastus2"
+        deploymentType: "GlobalStandard"
+        gptModelName: "gpt-4o-mini"
+        gptDeploymentCapacity: 30
+        embeddingModel: "text-embedding-ada-002"
+        embeddingDeploymentCapacity: 80
+        imageTag: "latest_migrated"
+services:
+    api:
+        project: src/api
+        host: containerapp
+        language: python
+    frontend:
+        project: src/frontend
+        host: containerapp
+        language: ts
+        dist: dist
+hooks:
+    postdeploy:
+        shell: pwsh
+        run: ./infra/scripts/post-deploy.ps1
+        continueOnError: false
